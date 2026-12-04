@@ -6,7 +6,9 @@
 #include <math.h>
 #include <time.h>
 
-#define STENCIL_SIZE 30
+int STENCIL_SIZE;
+int size_x;
+int size_y;
 
 typedef float stencil_t;
 
@@ -21,9 +23,6 @@ static const int stencil_max_steps = 100000;
 
 static stencil_t*restrict values = NULL;
 static stencil_t*restrict prev_values = NULL;
-
-static int size_x = STENCIL_SIZE;
-static int size_y = STENCIL_SIZE;
 
 /** init stencil values to 0, borders to non-zero */
 static void stencil_init(void)
@@ -73,8 +72,10 @@ static void stencil_display(int x0, int x1, int y0, int y1)
 
 static void stencil_save(void)
 {
-  const char*filename = "stencil.pgm";
-  fprintf(stderr, "# saving to file %s...\n", filename);
+  const char*filename = "saves/stencil.pgm";
+  #if DEBUG_PRINTING
+    fprintf(stderr, "# saving to file %s...\n", filename);
+  #endif
   FILE*fp = fopen(filename, "wb");
   if(!fp)
     {
@@ -122,9 +123,20 @@ static int stencil_step(void)
 
 int main(int argc, char**argv)
 {
+	if (argc >= 2) {
+    STENCIL_SIZE = atoi(argv[1]);
+  }
+  if(STENCIL_SIZE <= 1) {
+  	STENCIL_SIZE = 30;
+  }
+size_x = STENCIL_SIZE;
+size_y = STENCIL_SIZE;
+
   stencil_init();
+  #ifdef DEBUG_PRINTING
   printf("# init:\n");
   stencil_display(0, size_x - 1, 0, size_y - 1);
+  #endif
 
   struct timespec t1, t2;
   clock_gettime(CLOCK_MONOTONIC, &t1);
@@ -139,10 +151,16 @@ int main(int argc, char**argv)
     }
   clock_gettime(CLOCK_MONOTONIC, &t2);
   const double t_usec = (t2.tv_sec - t1.tv_sec) * 1000000.0 + (t2.tv_nsec - t1.tv_nsec) / 1000.0;
-  printf("# steps = %d\n", s);
-  printf("# time = %g usecs.\n", t_usec);
-  printf("# gflops = %g\n", (6.0 * size_x * size_y * s) / (t_usec * 1000));
-  stencil_display(0, size_x - 1, 0, size_y - 1);
+
+  #ifdef DEBUG_PRINTING
+    printf("# steps = %d\n", s);
+    printf("# time = %g usecs.\n", t_usec);
+    printf("# gflops = %g\n", (6.0 * size_x * size_y * s) / (t_usec * 1000));
+    stencil_display(0, size_x - 1, 0, size_y - 1);
+  #else
+    printf("%g;%g\n", t_usec, (6.0 * size_x * size_y * s) / (t_usec * 1000));
+  #endif
+
   stencil_save();
   stencil_free();
 
