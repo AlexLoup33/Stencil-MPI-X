@@ -95,6 +95,19 @@ int main(int argc, char **argv){
   MPI_Comm_size(MPI_COMM_WORLD, &size);
 
   // MPI Cart
+  int dims[] = {0, 0};
+  MPI_Dims_create(size, 2, dims);
+
+  int periodics[] = {0, 0};
+
+  MPI_Comm mpi_cart;
+  MPI_Cart_create(MPI_COMM_WORLD, dims, 2, periodics, 1, &mpi_cart);
+
+  int coords[2];
+  MPI_Cart_coords(mpi_cart, rank, 2, coords);
+  
+  int cart_rank;
+  MPI_Cart_rank(mpi_cart, coords, &cart_rank);
 
   // Stencil Init according to cart size
 
