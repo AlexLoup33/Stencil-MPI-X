@@ -29,34 +29,39 @@ static int W;
 static stencil_t*restrict values = NULL;
 static stencil_t*restrict prev_values = NULL;
 
+static MPI_Comm cart;
+static int nb_left, nb_right;
+static int nb_prev, nb_next;
+static MPI_Datatype col_type, row_type;
+
+#define IDX(lx, ly) ((lx) + W * (ly))
 
 int block_size(int n, int p, int c) {
-  return n / p + (c < n % p ? c : n % p);
+  return n / p + (c < n % p ? 1 : 0);
 }
 
 int block_offset(int n, int p, int c) {
   return c * (n / p) + (c < n % p ? c : n % p);
 }
 
-static void stencil_init(int mpi_size)
+static void stencil_init(const int dims[2], const int coords[2])
 {
+    local_x = block_size(size_x, dims[0], coords[0]);
+    off_x = block_offset(size_x, dims[0], coords[0]);
+    
+    local_y = block_size(size_y, dims[1], coords[1]);
+    off_y = block_offset(size_y, dims[1], coords[1]);
+
     W = local_x + 2;
 
-    size_t n = (size_t)(local_x + 2) * (local_y + 2);
-
+    const size_t n = (size_t)W * (local_y + 2);
     values = malloc(n * sizeof(stencil_t));
     prev_values = malloc(n * sizeof(stencil_t));
-
-    // Check with & without aligned_alloc
-    values = malloc((size_x+2 * size_y+2)/mpi_size * sizeof(stencil_t));
-    prev_values = malloc((size_x+2 * size_y+2)/mpi_size * sizeof(stencil_t));
     
-    int x, y;
-
     for (int ly = 0; ly < local_y + 2; ly++){
       for (int lx = 0; lx < local_x + 2; lx++){
-        int gx = off_x + lx - 1;
-        int gy = off_x + ly - 1;
+        const int gx = off_x + lx - 1;
+        const int gy = off_y + ly - 1;
 
         if (gx < 0 || gx >= size_x || gy < 0 || gy >= size_y){
           continue;
@@ -69,10 +74,12 @@ static void stencil_init(int mpi_size)
         if (gy == size_y -1) { v = size_x - gx - 1; border = 1; }
         if (gx == 0) { v = gy; border = 1; }
         if (gx == size_x - 1) { v = size_y - gy - 1; border = 1; }
-        if (border) { values[lx + W * ly] = v;}
+        if (border) { 
+          values[IDX(lx, ly)] = v;
+        }
       }
     }
-    memcpy(prev_values, values, size_x * size_y * sizeof(stencil_t));
+    memcpy(prev_values, values, n * sizeof(stencil_t));
 }
 
 static void stencil_free(void){
