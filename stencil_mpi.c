@@ -19,19 +19,33 @@ static const stencil_t epsilon = 0.0001;
 /** max number of steps */
 static const int stencil_max_steps = 100000;
 
-static stencil_t*restrict global_values = NULL;
-static stencil_t*restrict global_prev_values = NULL;
+static int size_x = STENCIL_SIZE;
+static int size_y = STENCIL_SIZE;
+
+static int local_x, local_y;
+static int off_x, off_y;
+static int W;
 
 static stencil_t*restrict values = NULL;
 static stencil_t*restrict prev_values = NULL;
 
-static int size_x = STENCIL_SIZE;
-static int size_y = STENCIL_SIZE;
+
+int block_size(int n, int p, int c) {
+  return n / p + (c < n % p ? c : n % p);
+}
+
+int block_offset(int n, int p, int c) {
+  return c * (n / p) + (c < n % p ? c : n % p);
+}
 
 static void stencil_init(int mpi_size)
 {
-    global_values = malloc(size_x * size_y * sizeof(stencil_t));
-    global_prev_values = malloc(size_x * size_y * sizeof(stencil_t));
+    W = local_x + 2;
+
+    size_t n = (size_t)(local_x + 2) * (local_y + 2);
+
+    values = malloc(n * sizeof(stencil_t));
+    prev_values = malloc(n * sizeof(stencil_t));
 
     // Check with & without aligned_alloc
     values = malloc((size_x+2 * size_y+2)/mpi_size * sizeof(stencil_t));
@@ -39,30 +53,39 @@ static void stencil_init(int mpi_size)
     
     int x, y;
 
-    for(x = 0; x < size_x; x++)
-    {
-      for(y = 0; y < size_y; y++)
-        {
-          values[x + size_x * y] = 0.0;
-        }
-    }
-  for(x = 0; x < size_x; x++)
-    {
-      values[x + size_x * 0] = x;
-      values[x + size_x * (size_y - 1)] = size_x - x - 1;
-    }
-  for(y = 0; y < size_y; y++)
-    {
-      values[0 + size_x * y] = y;
-      values[size_x - 1 + size_x * y] = size_y - y - 1;
-    }
+    for (int ly = 0; ly < local_y + 2; ly++){
+      for (int lx = 0; lx < local_x + 2; lx++){
+        int gx = off_x + lx - 1;
+        int gy = off_x + ly - 1;
 
+        if (gx < 0 || gx >= size_x || gy < 0 || gy >= size_y){
+          continue;
+        }
+
+        stencil_t v = 0.0;
+        int border = 0;
+
+        if (gy == 0) { v = gx; border = 1; }
+        if (gy == size_y -1) { v = size_x - gx - 1; border = 1; }
+        if (gx == 0) { v = gy; border = 1; }
+        if (gx == size_x - 1) { v = size_y - gy - 1; border = 1; }
+        if (border) { values[lx + W * ly] = v;}
+      }
+    }
     memcpy(prev_values, values, size_x * size_y * sizeof(stencil_t));
 }
 
 static void stencil_free(void){
     free(values);
     free(prev_values);
+}
+
+static void stencil_gather(const stencil_t *src, stencil_t *global){
+  stencil_t *sendbuf = malloc((size_t)local_x * local_y * sizeof(stencil_t));
+
+  for (int ly = 0; ly < local_y; ly++){
+    memcpy(&sendbuf[ly * local_x], &src[1 + W * (ly + 1)], local_x * sizeof(stencil_t));
+  }
 }
 
 static void stencil_display(int x0, int x1, int y0, int y1){
@@ -77,14 +100,14 @@ int main(int argc, char **argv){
   int required = MPI_THREAD_SINGLE;
   if (argc > 1){
     if (atoi(argv[1])){ // Need to find a proper way
-      required = MPI_THREAD_MULTIPLE;
+      required = MPI_THREAD_FUNNELED;
     }
   }
   
   int rank, size;
   int provided;
 
-  MPI_Init_thread(&argc, &argv, required, provided);
+  MPI_Init_thread(&argc, &argv, required, &provided);
   
   if (provided < required){
     perror("Not enought threads provided\n");
