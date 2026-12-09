@@ -152,8 +152,13 @@ static void stencil_gather(const stencil_t *src, int nprocs, const int dims[2]){
 
 
 
-static void stencil_display(int x0, int x1, int y0, int y1){
-    // TODO :  gather for display
+static void stencil_display(const stencil_t *global){
+  for (int y = 0; y < size_y; y++){
+    for (int x = 0; x < size_x; x++){
+      printf("%8.5g ", global[x + size_x * y]);
+    }
+    printf("\n");
+  }
 }
 
 static void stencil_save(void){
