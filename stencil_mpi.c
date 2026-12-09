@@ -80,11 +80,20 @@ static void stencil_init(const int dims[2], const int coords[2])
       }
     }
     memcpy(prev_values, values, n * sizeof(stencil_t));
+    
+    MPI_Type_vector(local_y, 1, W, MPI_FLOAT, &col_type);
+    MPI_Type_commit(&col_type);
+    
+    MPI_Type_contiguous(local_x, MPI_FLOAT, &row_type);
+    MPI_Type_commit(&row_type);
 }
 
 static void stencil_free(void){
-    free(values);
-    free(prev_values);
+  MPI_Type_free(&row_type);
+  MPI_Type_free(&col_type);
+
+  free(values);
+  free(prev_values);
 }
 
 static void stencil_gather(const stencil_t *src, stencil_t *global){
