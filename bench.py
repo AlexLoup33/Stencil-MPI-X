@@ -58,6 +58,7 @@ def main():
     p.add_argument("--mpirun", default="mpirun")
     p.add_argument("--mpirun-args", default="", help='e.g. "--bind-to core"')
     p.add_argument("-o", "--output", default="results.csv")
+    p.add_argument("--cremi", action="store_true")
     args = p.parse_args()
 
     with open(args.output, "w", newline="") as f:
@@ -69,6 +70,7 @@ def main():
                     cmd = [
                         args.mpirun,
                         *shlex.split(args.mpirun_args),
+                        *(["--mca", "btl", "self,sm"] if args.cremi else []),
                         "-n",
                         str(np_),
                         args.exe,
@@ -77,8 +79,7 @@ def main():
                     ]
                     for run in range(args.repeats):
                         label = f"np={np_} size={size} halo={halo} run={run}"
-                        print(label+": ", end="")
-                        sys.stdout.flush()
+                        print(label + ": ", end="", flush=True)
                         try:
                             steps, usec = run_once(cmd, args.timeout)
                         except RuntimeError as e:

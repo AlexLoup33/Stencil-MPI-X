@@ -6,24 +6,30 @@ weak:   the grid is --size * sqrt(np), so cells per process stay constant
 
 Needs benchmark.py in the same directory; plot the CSV with plot_scaling.py.
 """
+
 import argparse
 import csv
 import shlex
-from math import sqrt
 import sys
+from math import sqrt
 
 from bench import FIELDS, run_once
 
 
 def main():
     p = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     p.add_argument("mode", choices=["strong", "weak"])
-    p.add_argument("--size", type=int,
-                   help="grid size (weak: size for 1 process)\n"
-                        "default: 300 for strong, 100 for weak")
-    p.add_argument("--np", type=int, nargs="+",
-                   help="default: 1 2 4 6 8 12 (strong), 1 4 9 (weak)")
+    p.add_argument(
+        "--size",
+        type=int,
+        help="grid size (weak: size for 1 process)\n"
+        "default: 300 for strong, 100 for weak",
+    )
+    p.add_argument(
+        "--np", type=int, nargs="+", help="default: 1 2 4 6 8 12 (strong), 1 4 9 (weak)"
+    )
     p.add_argument("--halos", type=int, nargs="+", default=[1])
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--timeout", type=float, default=1800, help="seconds per run")
@@ -31,6 +37,7 @@ def main():
     p.add_argument("--mpirun", default="mpirun")
     p.add_argument("--mpirun-args", default="")
     p.add_argument("-o", "--output", help="default: strong.csv or weak.csv")
+    p.add_argument("--cremi", action="store_true")
     args = p.parse_args()
 
     weak = args.mode == "weak"
@@ -45,23 +52,34 @@ def main():
         for np_ in nps:
             size = round(base * sqrt(np_)) if weak else base
             for halo in args.halos:
-                cmd = [args.mpirun, *shlex.split(args.mpirun_args),
-                       "-n", str(np_), args.exe, str(size), str(halo)]
+                cmd = [
+                    args.mpirun,
+                    *shlex.split(args.mpirun_args),
+                    *(["--mca", "btl", "self,sm"] if args.cremi else []),
+                    "-n",
+                    str(np_),
+                    args.exe,
+                    str(size),
+                    str(halo),
+                ]
                 for run in range(args.repeats):
                     label = f"np={np_} size={size} halo={halo} run={run}"
-                    print(label+": ", end="")
-                    sys.stdout.flush()
+                    print(label + ": ", end="", flush=True)
 
                     try:
                         steps, usec = run_once(cmd, args.timeout)
                     except RuntimeError as e:
                         print(f"{label}: skipped ({e})", flush=True)
                         break
-                    writer.writerow(dict(zip(
-                        FIELDS, [np_, size, halo, run, steps, usec])))
+                    writer.writerow(
+                        dict(zip(FIELDS, [np_, size, halo, run, steps, usec]))
+                    )
                     f.flush()
-                    print(f" {usec / 1e6:.3f} s, {steps} steps, "
-                          f"{usec / max(steps, 1):.2f} usec/step", flush=True)
+                    print(
+                        f" {usec / 1e6:.3f} s, {steps} steps, "
+                        f"{usec / max(steps, 1):.2f} usec/step",
+                        flush=True,
+                    )
     print(f"wrote {output}; plot it with: python3 plot_scaling.py {output}")
 
 
